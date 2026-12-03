@@ -12,6 +12,7 @@ import {
   writeBatch,
   Firestore,
 } from "firebase/firestore";
+import { getAuth, signInWithEmailAndPassword, setPersistence, inMemoryPersistence } from "firebase/auth";
 import crypto from "crypto";
 import path from "path";
 
@@ -221,10 +222,16 @@ export const SYSTEM_KEY_DOC_ID = "system_keys";
 // ----------------------------------------------------
 // Firebase Initializer
 // ----------------------------------------------------
-let dbInstance: Firestore | null = null;
+let dbReady: Promise<Firestore> | null = null;
 
-export function getFirestoreDb(): Firestore {
-  if (dbInstance) return dbInstance;
+/**
+ * Firestore bağlantısı. FIREBASE_SERVER_EMAIL / FIREBASE_SERVER_PASSWORD tanımlıysa önce bu Firebase Auth
+ * kullanıcısıyla giriş yapılır: Firestore kuralları (firestore.rules) yalnız bu kullanıcının UID'sine izin verir.
+ * (Hizmet hesabı anahtarı kuruluş politikasıyla engelli olduğu için firebase-admin yerine bu yol kullanılıyor.)
+ * Giriş başarısız olursa hata fırlatılır — sessizce yetkisiz devam edilmez.
+ */
+export function getFirestoreDb(): Promise<Firestore> {
+  if (dbReady) return dbReady;
 
   const firebaseConfig = {
     projectId:
@@ -241,9 +248,24 @@ export function getFirestoreDb(): Firestore {
   const databaseId =
     process.env.FIREBASE_DATABASE_ID || "lisanslamaaaa";
 
-  const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-  dbInstance = getFirestore(app, databaseId);
-  return dbInstance;
+  dbReady = (async () => {
+    const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const email = (process.env.FIREBASE_SERVER_EMAIL || "").trim();
+    const password = process.env.FIREBASE_SERVER_PASSWORD || "";
+    if (email && password) {
+      const auth = getAuth(app);
+      if (!auth.currentUser) {
+        await setPersistence(auth, inMemoryPersistence).catch(() => {});
+        await signInWithEmailAndPassword(auth, email, password);
+      }
+    }
+    return getFirestore(app, databaseId);
+  })();
+  dbReady.catch((err) => {
+    console.error("Firestore sunucu girişi başarısız:", err?.code || err?.message || err);
+    dbReady = null; // bir sonraki istekte yeniden denensin
+  });
+  return dbReady;
 }
 
 // ----------------------------------------------------
@@ -260,7 +282,7 @@ export async function getStoredKeyConfig(): Promise<StoredKeyConfig> {
   if (cachedKeyConfig) return cachedKeyConfig;
 
   try {
-    const db = getFirestoreDb();
+    const db = await getFirestoreDb();
     const docRef = doc(db, COLLECTIONS.KEYS, SYSTEM_KEY_DOC_ID);
     const snap = await getDoc(docRef);
 
@@ -272,21 +294,23 @@ export async function getStoredKeyConfig(): Promise<StoredKeyConfig> {
       }
     }
 
-    // Seed default master key into Firestore
+    // Belge gerçekten yoksa (ilk kurulum) varsayılan anahtar yazılır
     await setDoc(docRef, sanitizeForFirestore(DEFAULT_KEY_CONFIG), { merge: true });
     cachedKeyConfig = DEFAULT_KEY_CONFIG;
     return DEFAULT_KEY_CONFIG;
   } catch (err) {
-    console.warn("Firestore getStoredKeyConfig fallback to default:", err);
-    cachedKeyConfig = DEFAULT_KEY_CONFIG;
-    return DEFAULT_KEY_CONFIG;
+    // Okuma HATASINDA varsayılan anahtara geçilmez: anahtar yenilenmişse bu, tüm müşteri lisanslarını
+    // "imza geçersiz" gösterip uygulamaları kilitler. Hata yukarı iletilir (verify 5xx döner; müşteri
+    // uygulamaları bunu "sunucuya ulaşılamadı" sayıp çevrimdışı doğrulamayla devam eder).
+    console.error("Firestore getStoredKeyConfig hatası:", err);
+    throw err;
   }
 }
 
 export async function saveStoredKeyConfig(config: StoredKeyConfig): Promise<void> {
   cachedKeyConfig = config;
   try {
-    const db = getFirestoreDb();
+    const db = await getFirestoreDb();
     const docRef = doc(db, COLLECTIONS.KEYS, SYSTEM_KEY_DOC_ID);
     await setDoc(docRef, sanitizeForFirestore(config), { merge: true });
   } catch (err) {
@@ -350,7 +374,7 @@ export async function regenerateKeyPair(): Promise<StoredKeyConfig> {
 // ----------------------------------------------------
 export async function getProducts(): Promise<Product[]> {
   try {
-    const db = getFirestoreDb();
+    const db = await getFirestoreDb();
     const snap = await getDocs(collection(db, COLLECTIONS.PRODUCTS));
 
     if (snap.empty) {
@@ -382,7 +406,7 @@ export async function getProducts(): Promise<Product[]> {
 }
 
 export async function saveProduct(product: Product): Promise<void> {
-  const db = getFirestoreDb();
+  const db = await getFirestoreDb();
   const cleanProductId = product.productId.trim().toLowerCase();
   const cleanProduct: Product = {
     ...product,
@@ -404,7 +428,7 @@ export async function saveProduct(product: Product): Promise<void> {
 }
 
 export async function deleteProduct(productIdOrId: string): Promise<void> {
-  const db = getFirestoreDb();
+  const db = await getFirestoreDb();
   const cleanId = productIdOrId.trim().toLowerCase();
   
   // Try deleting document by ID
@@ -420,7 +444,7 @@ export async function deleteProduct(productIdOrId: string): Promise<void> {
 // ----------------------------------------------------
 export async function getLicenses(): Promise<StoredLicense[]> {
   try {
-    const db = getFirestoreDb();
+    const db = await getFirestoreDb();
     const snap = await getDocs(collection(db, COLLECTIONS.LICENSES));
 
     const list: StoredLicense[] = [];
@@ -455,7 +479,7 @@ export async function getLicenseById(licenseId: string): Promise<StoredLicense |
   // Bu yüzden her çağrı Firestore'dan TAZE okur; cache sadece Firestore'a
   // hiç ulaşılamadığında (network hatası) son çare olarak kullanılır.
   try {
-    const db = getFirestoreDb();
+    const db = await getFirestoreDb();
     const docRef = doc(db, COLLECTIONS.LICENSES, licenseId);
     const snap = await getDoc(docRef);
     if (snap.exists()) {
@@ -493,7 +517,7 @@ export async function saveLicense(license: StoredLicense): Promise<void> {
   // fonksiyon donabilir ve lisans güncellemesi sessizce kaybolur. Bu yüzden
   // in-memory cache (yalnızca uzun ömürlü yerel Express sunucusunda faydalı)
   // güncellendikten sonra Firestore yazması mutlaka await edilir.
-  const db = getFirestoreDb();
+  const db = await getFirestoreDb();
   const docRef = doc(db, COLLECTIONS.LICENSES, license.license_id);
   try {
     await setDoc(docRef, sanitizeForFirestore(license), { merge: true });
@@ -526,7 +550,7 @@ export async function recordLicenseUsage(
   },
   logEntry: LicenseActivityLog
 ): Promise<void> {
-  const db = getFirestoreDb();
+  const db = await getFirestoreDb();
   const docRef = doc(db, COLLECTIONS.LICENSES, licenseId);
 
   const updateData: Record<string, any> = {
@@ -578,7 +602,7 @@ export async function markLicenseRemovedFromApp(
   licenseId: string,
   logEntry: LicenseActivityLog
 ): Promise<void> {
-  const db = getFirestoreDb();
+  const db = await getFirestoreDb();
   const docRef = doc(db, COLLECTIONS.LICENSES, licenseId);
 
   await updateDoc(docRef, {
@@ -620,7 +644,7 @@ export async function updateLicenseFields(
   fields: Record<string, any>,
   logEntry: LicenseActivityLog
 ): Promise<void> {
-  const db = getFirestoreDb();
+  const db = await getFirestoreDb();
   const docRef = doc(db, COLLECTIONS.LICENSES, licenseId);
 
   // NOT: arrayUnion(...) bir Firestore "sentinel" degeridir, sanitizeForFirestore
@@ -646,7 +670,7 @@ export async function updateLicenseFields(
 }
 
 export async function deleteLicense(licenseId: string): Promise<void> {
-  const db = getFirestoreDb();
+  const db = await getFirestoreDb();
   await deleteDoc(doc(db, COLLECTIONS.LICENSES, licenseId));
 
   if (cachedLicenses) {
@@ -715,6 +739,10 @@ export async function verifyLicenseKeyString(
   message: string;
   payload: LicensePayload | null;
 }> {
+  // Açık anahtar try DIŞINDA alınır: veritabanı/bağlantı hatası "imza geçersiz" (tampered) sayılmamalı —
+  // öyle sayılırsa /api/v1/verify geçerli lisanslara INVALID_SIGNATURE döner ve müşteri uygulamaları kilitlenir.
+  // Hata yukarı iletilir; verify 500 döner, müşteri uygulaması "sunucuya ulaşılamadı" sayıp çevrimdışı devam eder.
+  const publicKeyToUse = customPublicKeyPem || (await getPublicKeyPem());
   try {
     if (!licenseKey || !licenseKey.includes(".")) {
       return {
@@ -753,8 +781,6 @@ export async function verifyLicenseKeyString(
         payload: null,
       };
     }
-
-    const publicKeyToUse = customPublicKeyPem || (await getPublicKeyPem());
 
     const verify = crypto.createVerify("SHA256");
     verify.update(payloadString);

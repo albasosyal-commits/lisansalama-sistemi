@@ -35,6 +35,7 @@ import {
   getLicenses as getLicensesDirect,
 } from "./server/firebaseAdmin";
 import { handleLogin, requireAdmin, verifyToken } from "./server/auth";
+import financeHandler from "./api/finance";
 import { normalizeAppDomain, selectApprovedClubs } from "./server/appDomain";
 
 const PORT = 3000;
@@ -64,6 +65,7 @@ async function startServer() {
     if (isPublic) return next();
     if (requireAdmin(req as any, res as any)) next();
   });
+  app.all("/api/finance", (req, res) => { financeHandler(req as any, res as any); });
 
   // Pre-load keys on boot
   getStoredKeyConfig().catch((err) => {

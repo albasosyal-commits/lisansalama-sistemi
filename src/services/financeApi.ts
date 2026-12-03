@@ -1,15 +1,8 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  onSnapshot,
-  query,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import { db } from '../firebase';
+/**
+ * Finans verisi — /api/finance (yalnız yönetici) üzerinden. Önceden tarayıcıdan doğrudan Firestore'a
+ * erişiliyordu; Firestore kuralları kapatıldığı için sunucuya taşındı. Canlı dinleme yerine: her değişiklikten
+ * hemen sonra ve 20 saniyede bir yenileme.
+ */
 import type { FinanceExpense, FinancePayment, FinancePeriod } from '../types/finance';
 
 export { fetchFxRate } from './fxRate';
@@ -20,23 +13,28 @@ export const FINANCE_COLLECTIONS = {
   expenses: 'finance_expenses',
 } as const;
 
-/** Firestore `undefined` alan kabul etmez — çıkar. */
-function clean<T extends Record<string, any>>(obj: T): T {
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
+type Kind = 'periods' | 'payments' | 'expenses';
+
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((fn) => fn());
+
+async function call(op: 'add' | 'update' | 'delete', kind: Kind, id?: string, data?: Record<string, any>) {
+  const res = await fetch('/api/finance', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op, kind, id, data }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Finans işlemi başarısız.');
+  changed();
+  return json.data;
 }
 
-async function add<T extends { id: string }>(col: string, data: Omit<T, 'id'>): Promise<T> {
-  const ref = await addDoc(collection(db, col), clean(data as Record<string, any>));
-  return { ...(data as any), id: ref.id } as T;
-}
-
-async function patch(col: string, id: string, data: Record<string, any>): Promise<void> {
-  const { id: _ignored, ...rest } = data;
-  await updateDoc(doc(db, col, id), clean(rest));
-}
-
-async function remove(col: string, id: string): Promise<void> {
-  await deleteDoc(doc(db, col, id));
+async function fetchAll(): Promise<FinanceData> {
+  const res = await fetch('/api/finance');
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.message || 'Finans verisi okunamadı.');
+  return json.data as FinanceData;
 }
 
 const now = () => new Date().toISOString();
@@ -44,37 +42,37 @@ const now = () => new Date().toISOString();
 export const financeApi = {
   addPeriod(p: Omit<FinancePeriod, 'id' | 'created_at' | 'updated_at'>): Promise<FinancePeriod> {
     const ts = now();
-    return add<FinancePeriod>(FINANCE_COLLECTIONS.periods, { ...p, created_at: ts, updated_at: ts });
+    return call('add', 'periods', undefined, { ...p, created_at: ts, updated_at: ts });
   },
-  updatePeriod(id: string, p: Partial<FinancePeriod>): Promise<void> {
-    return patch(FINANCE_COLLECTIONS.periods, id, { ...p, updated_at: now() });
+  async updatePeriod(id: string, p: Partial<FinancePeriod>): Promise<void> {
+    await call('update', 'periods', id, { ...p, updated_at: now() });
   },
-  deletePeriod(id: string): Promise<void> {
-    return remove(FINANCE_COLLECTIONS.periods, id);
+  async deletePeriod(id: string): Promise<void> {
+    await call('delete', 'periods', id);
   },
   async getPeriodsForLicense(licenseId: string): Promise<FinancePeriod[]> {
-    const snap = await getDocs(query(collection(db, FINANCE_COLLECTIONS.periods), where('license_id', '==', licenseId)));
-    return snap.docs.map(d => ({ ...(d.data() as any), id: d.id }) as FinancePeriod);
+    const all = await fetchAll();
+    return all.periods.filter((p) => p.license_id === licenseId);
   },
 
   addPayment(p: Omit<FinancePayment, 'id' | 'created_at'>): Promise<FinancePayment> {
-    return add<FinancePayment>(FINANCE_COLLECTIONS.payments, { ...p, created_at: now() });
+    return call('add', 'payments', undefined, { ...p, created_at: now() });
   },
-  updatePayment(id: string, p: Partial<FinancePayment>): Promise<void> {
-    return patch(FINANCE_COLLECTIONS.payments, id, p);
+  async updatePayment(id: string, p: Partial<FinancePayment>): Promise<void> {
+    await call('update', 'payments', id, p);
   },
-  deletePayment(id: string): Promise<void> {
-    return remove(FINANCE_COLLECTIONS.payments, id);
+  async deletePayment(id: string): Promise<void> {
+    await call('delete', 'payments', id);
   },
 
   addExpense(e: Omit<FinanceExpense, 'id' | 'created_at'>): Promise<FinanceExpense> {
-    return add<FinanceExpense>(FINANCE_COLLECTIONS.expenses, { ...e, created_at: now() });
+    return call('add', 'expenses', undefined, { ...e, created_at: now() });
   },
-  updateExpense(id: string, e: Partial<FinanceExpense>): Promise<void> {
-    return patch(FINANCE_COLLECTIONS.expenses, id, e);
+  async updateExpense(id: string, e: Partial<FinanceExpense>): Promise<void> {
+    await call('update', 'expenses', id, e);
   },
-  deleteExpense(id: string): Promise<void> {
-    return remove(FINANCE_COLLECTIONS.expenses, id);
+  async deleteExpense(id: string): Promise<void> {
+    await call('delete', 'expenses', id);
   },
 };
 
@@ -84,29 +82,14 @@ export interface FinanceData {
   expenses: FinanceExpense[];
 }
 
-/** Üç finans koleksiyonunu gerçek zamanlı dinler; dönen fonksiyon tüm dinleyicileri kapatır. */
+/** Finans verisini yükler; her değişiklikte ve 20 sn'de bir yeniler. Dönen fonksiyon aboneliği kapatır. */
 export function subscribeFinance(cb: (d: FinanceData) => void, onError: (e: Error) => void): () => void {
-  const state: FinanceData = { periods: [], payments: [], expenses: [] };
-  const ready = { periods: false, payments: false, expenses: false };
-  const emit = () => {
-    if (ready.periods && ready.payments && ready.expenses) cb({ ...state });
+  let alive = true;
+  const load = () => {
+    fetchAll().then((d) => { if (alive) cb(d); }).catch((e) => { if (alive) onError(e); });
   };
-
-  const listen = <K extends keyof FinanceData>(key: K, col: string) =>
-    onSnapshot(
-      collection(db, col),
-      snap => {
-        state[key] = snap.docs.map(d => ({ ...(d.data() as any), id: d.id })) as FinanceData[K];
-        ready[key] = true;
-        emit();
-      },
-      err => onError(err)
-    );
-
-  const unsubs = [
-    listen('periods', FINANCE_COLLECTIONS.periods),
-    listen('payments', FINANCE_COLLECTIONS.payments),
-    listen('expenses', FINANCE_COLLECTIONS.expenses),
-  ];
-  return () => unsubs.forEach(u => u());
+  load();
+  listeners.add(load);
+  const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 20000);
+  return () => { alive = false; listeners.delete(load); clearInterval(timer); };
 }

@@ -20,8 +20,6 @@ import {
 import { api } from './services/api';
 import { DEFAULT_KEY_METADATA } from './data/defaultKeys';
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { db } from './firebase';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 
 function Dashboard() {
   const [activeTab, setActiveTab] = useState<TabType>('create');
@@ -91,15 +89,17 @@ function Dashboard() {
   // durum değişikliği (pause/revoke), süre uzatma gibi işlemleri
   // dashboard'a anlık yansıtır — manuel yenileme gerekmez.
   // ——————————————————————————————————————————————————
+  // (Firestore artık tarayıcıya kapalı: canlı dinleyici yerine 30 sn'de bir, sekme görünürken sunucudan yenilenir.)
   useEffect(() => {
-    const licensesRef = collection(db, 'licenses');
-    const q = query(licensesRef, orderBy('created_at', 'desc'));
-
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        if (!initialLoadDone.current) return; // ilk yükleme bitmeden atla
-        const updated = snapshot.docs.map((d) => d.data() as StoredLicense);
+    const refresh = async () => {
+        if (!initialLoadDone.current || document.visibilityState !== 'visible') return;
+        let updated: StoredLicense[];
+        try {
+          updated = await api.getLicenses();
+        } catch (err: any) {
+          console.warn('Lisans yenileme notu:', err?.message || err);
+          return;
+        }
         setLicenses(updated);
 
         // İstatistikleri de güncelle
@@ -124,13 +124,9 @@ function Dashboard() {
               }
             : prev
         );
-      },
-      (err) => {
-        console.warn('Canlı lisans dinleyici not:', err?.message || err);
-      }
-    );
-
-    return () => unsubscribe();
+    };
+    const timer = setInterval(refresh, 30000);
+    return () => clearInterval(timer);
   }, []);
 
 

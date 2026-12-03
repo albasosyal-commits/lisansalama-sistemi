@@ -12,6 +12,7 @@ const keys = (await import('../api/keys.ts')).default;
 const status = (await import('../api/status.ts')).default;
 const products = (await import('../api/products.ts')).default;
 const verify = (await import('../api/v1/verify.ts')).default;
+const finance = (await import('../api/finance.ts')).default;
 
 function call(h: any, { method = 'GET', body, query = {}, token }: any = {}) {
   return new Promise<{ status: number; json: any }>(async (resolve) => {
@@ -54,6 +55,11 @@ r = await call(keys); check('GET /api/keys açık', r.status === 200, r);
 
 // Tokenla yönetim ucu çalışmalı (salt okuma)
 r = await call(licenses, { token }); check('GET /api/licenses tokenla 200', r.status === 200 && Array.isArray(r.json?.data), { s: r.status });
+
+r = await call(finance); check('finance tokensız 401', r.status === 401, r);
+r = await call(finance, { method: 'POST', body: { op: 'delete', kind: 'expenses', id: 'x' } }); check('finance silme tokensız 401', r.status === 401, r);
+r = await call(finance, { token }); check('finance tokenla 200', r.status === 200 && Array.isArray(r.json?.data?.periods), { s: r.status, m: r.json?.message });
+r = await call(finance, { method: 'POST', token, body: { op: 'add', kind: 'hacked' } }); check('finance geçersiz tür 400', r.status === 400, r);
 
 // Yapılandırma yoksa kapalı
 delete process.env.ADMIN_SESSION_SECRET;
