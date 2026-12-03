@@ -252,7 +252,7 @@ export const KeyManager: React.FC<KeyManagerProps> = ({ keyInfo, onRefresh }) =>
             { label: 'Mevcut Algoritma', value: activeKeyMeta.algorithm },
             { label: 'Mevcut Parmak İzi', value: activeKeyMeta.fingerprint.slice(0, 24) + '...', isMono: true },
           ]}
-          warningText="Önemli Uyarı: Yeni anahtar üretildiğinde, bundan sonraki tüm yeni lisanslar YENİ Private Key ile imzalanacaktır. Diğer projelerinizdeki istemci yazılımların yeni lisansları doğrulayabilmesi için yeni Public Key dosyasını projelere dağıtmanız gerekecektir. Eski üretilen lisanslar ise eski public key ile doğrulanmaya devam eder."
+          warningText="Önemli: Tüm lisanslar yeni anahtarla otomatik yeniden imzalanır. Eski anahtarlı lisanslar 14 gün boyunca çevrimiçi doğrulamada kabul edilir; bu sürede her kulüp projesindeki EMBEDDED_PUBLIC_KEY yeni Public Key ile güncellenip yayınlanmalıdır, yoksa kulüp yeni anahtarı kabul edemez. Gerekmedikçe yenilemeyin."
           confirmText="Evet, Yeni Anahtar Üret"
           cancelText="Vazgeç"
           variant="warning"

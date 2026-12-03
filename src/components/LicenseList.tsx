@@ -148,6 +148,7 @@ export const LicenseList: React.FC<LicenseListProps> = ({
     used: 'Doğrulandı (Giriş)',
     reset_usage: 'Kullanım Sıfırlandı',
     removed_from_app: 'Uygulamadan Silindi',
+    resigned: 'Yeniden İmzalandı',
     app_domain: 'Kurum Adresi',
   };
 

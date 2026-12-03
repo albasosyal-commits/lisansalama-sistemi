@@ -4,7 +4,7 @@ export type LicenseStatus = 'active' | 'revoked' | 'paused' | 'expired';
 export interface LicenseActivityLog {
   id: string;
   timestamp: string;
-  action: 'created' | 'extended' | 'paused' | 'unpaused' | 'revoked' | 'reactivated' | 'activated' | 'used' | 'reset_usage' | 'removed_from_app' | 'app_domain';
+  action: 'created' | 'extended' | 'paused' | 'unpaused' | 'revoked' | 'reactivated' | 'activated' | 'used' | 'reset_usage' | 'removed_from_app' | 'app_domain' | 'resigned';
   description: string;
   details?: Record<string, any>;
 }

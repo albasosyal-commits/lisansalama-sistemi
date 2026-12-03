@@ -37,20 +37,25 @@ export default async function handler(
     res.setHeader('Content-Type', 'application/json');
 
     if (action === 'regenerate' && req.method === 'POST') {
-      // RSA anahtarını yenilemek tüm mevcut lisansları geçersiz kılar: yalnız oturumlu yönetici
+      // RSA anahtarını yeniler ve tüm lisansları yeniden imzalar: yalnız oturumlu yönetici
       if (!requireAdmin(req, res)) return;
       const newConfig = await regenerateKeyPair();
       res.statusCode = 200;
       res.end(
         JSON.stringify({
           success: true,
-          message: "Yeni 2048-bit RSA anahtar çifti başarıyla oluşturuldu ve Firestore'a kaydedildi.",
+          message: `Yeni 2048-bit RSA anahtar çifti oluşturuldu; ${newConfig.resigned} lisans yeni anahtarla yeniden imzalandı` +
+            (newConfig.skipped.length ? `, ${newConfig.skipped.length} lisans atlandı (${newConfig.skipped.join('; ')})` : '') +
+            `. Eski anahtar ${newConfig.previous_until ? new Date(newConfig.previous_until).toLocaleDateString('tr-TR') : '—'} tarihine kadar kabul edilir: kulüp projelerinin EMBEDDED_PUBLIC_KEY değerini güncelleyin.`,
           data: {
             algorithm: newConfig.algorithm,
             keySize: newConfig.keySize,
             created_at: newConfig.created_at,
             fingerprint: newConfig.fingerprint,
             publicKey: newConfig.publicKey,
+            resigned: newConfig.resigned,
+            skipped: newConfig.skipped,
+            previous_until: newConfig.previous_until,
           },
         })
       );

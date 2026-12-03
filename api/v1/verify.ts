@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getLicenseById, recordLicenseUsage, verifyLicenseKeyString } from '../../server/firebaseAdmin.js';
+import { getLegacyPublicKeys, getLicenseById, recordLicenseUsage, verifyLicenseKeyString } from '../../server/firebaseAdmin.js';
 import crypto from 'crypto';
 
 export default async function handler(req: IncomingMessage & { body?: any }, res: ServerResponse) {
@@ -35,7 +35,23 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       return;
     }
 
-    const cryptoResult: any = await verifyLicenseKeyString(license_key);
+    let cryptoResult: any = await verifyLicenseKeyString(license_key);
+
+    // İmza anahtarı yenilendiyse: geçiş süresi boyunca ESKİ anahtarla imzalı lisans, YALNIZ sunucuda kayıtlı
+    // bir lisansa aitse kabul edilir. Durum/süre kayıttan gelir ve yanıttaki current_raw_key yeni anahtarla
+    // imzalıdır — kulüp uygulaması onu alıp yeni anahtara geçer. Kayıtta olmayan (uydurma) lisans reddedilir.
+    let legacyStored: any = null;
+    if (cryptoResult.tampered) {
+      for (const oldKey of await getLegacyPublicKeys()) {
+        const r: any = await verifyLicenseKeyString(license_key, oldKey);
+        if (!r.tampered && r.payload?.license_id) {
+          legacyStored = await getLicenseById(r.payload.license_id);
+          if (legacyStored) cryptoResult = r;
+          break;
+        }
+      }
+    }
+
     if (cryptoResult.tampered || !cryptoResult.payload) {
       res.statusCode = 200;
       res.end(
@@ -52,7 +68,7 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
     }
 
     const payload = cryptoResult.payload;
-    const stored = await getLicenseById(payload.license_id);
+    const stored = legacyStored || (await getLicenseById(payload.license_id));
 
     const effectiveExpiresAt = stored ? stored.expires_at : payload.expires_at;
     const effectiveRawKey = stored ? stored.raw_key : license_key;
