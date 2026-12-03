@@ -6,6 +6,7 @@ import { LicenseList } from './components/LicenseList';
 import { ProductManager } from './components/ProductManager';
 import { FirebaseStatusView } from './components/FirebaseStatusView';
 import { ApiDiagnosticsView } from './components/ApiDiagnosticsView';
+import { KeyManager } from './components/KeyManager';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { AccountSettingsView } from './components/AccountSettingsView';
@@ -224,6 +225,8 @@ function Dashboard() {
                   onSelectProductForLicense={handleSelectProductForLicense}
                 />
               )}
+
+              {activeTab === 'keys' && <KeyManager keyInfo={keyInfo} onRefresh={() => loadAllData(true)} />}
 
               {activeTab === 'firebase' && <FirebaseStatusView />}
 

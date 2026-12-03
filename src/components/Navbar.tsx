@@ -21,7 +21,7 @@ import {
 import { DashboardStats, KeyMetadata } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 
-export type TabType = 'create' | 'list' | 'products' | 'firebase' | 'diagnostics' | 'finance' | 'account';
+export type TabType = 'create' | 'list' | 'products' | 'keys' | 'firebase' | 'diagnostics' | 'finance' | 'account';
 
 interface NavbarProps {
   activeTab: TabType;
@@ -46,6 +46,7 @@ export const Sidebar: React.FC<NavbarProps> = ({
     { id: 'create' as TabType, label: 'Yeni Lisans Oluştur', icon: FilePlus2, desc: 'RSA-SHA256 İmzala' },
     { id: 'list' as TabType, label: 'Lisans Veritabanı', icon: ListOrdered, desc: 'Kayıtlar & İptal (Revoke)' },
     { id: 'products' as TabType, label: 'Ürün Yönetimi', icon: Package, desc: 'Proje & product_id' },
+    { id: 'keys' as TabType, label: 'İmza Anahtarı', icon: KeyRound, desc: 'RSA Anahtar Çifti & Yenileme' },
     { id: 'firebase' as TabType, label: 'Firebase & Firestore', icon: Database, desc: 'Bulut Veritabanı Bağlantısı' },
     { id: 'diagnostics' as TabType, label: 'API Tanılama', icon: Activity, desc: 'Servis & Hata Testi' },
     { id: 'finance' as TabType, label: 'Finans', icon: Wallet, desc: 'Gelir, Tahsilat & Gider' },
@@ -203,6 +204,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     create: { title: 'Yeni Lisans Oluştur', subtitle: 'RSA-SHA256 dijital imzalı anahtar üretici' },
     list: { title: 'Lisans Veritabanı', subtitle: 'Tüm üretilen lisans kayıtları, arama ve iptal (revoke)' },
     products: { title: 'Ürün Yönetimi', subtitle: 'Yazılım ve proje tanımlamaları (product_id)' },
+    keys: { title: 'İmza Anahtarı', subtitle: 'RSA-2048 anahtar çifti, açık anahtar ve yenileme' },
     firebase: { title: 'Firebase & Firestore Veritabanı', subtitle: 'Bulut Firestore bağlantı durumu, yapılandırma ve koleksiyonlar' },
     diagnostics: { title: 'API Tanılama Merkezi', subtitle: 'Servis sağlık kontrolü, lisans testi ve hata kodu referansı' },
     finance: { title: 'Finans', subtitle: 'Lisans ücretleri, tahsilat, giderler ve kâr' },
