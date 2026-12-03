@@ -1,8 +1,13 @@
 rules_version = '2';
+// Lisans veritabanı (lisanslamaaaa): YALNIZ lisans sunucusu (Vercel) erişebilir.
+// Sunucu, Firebase Auth kullanıcısı inancunall@gmail.com ile giriş yapar (env FIREBASE_SERVER_EMAIL/PASSWORD).
+// Panel ve kulüp siteleri veritabanına doğrudan değil, /api üzerinden erişir.
+// Bu projede başka uygulamaların kullanıcıları da var: "giriş yapmış herkes" YETMEZ, UID şart.
+// Sunucu kullanıcısı değişirse buradaki UID'yi de güncelleyin (Vercel FIREBASE_SERVER_UID).
 service cloud.firestore {
   match /databases/{database}/documents {
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if request.auth != null && request.auth.uid == 'QnKo2EIXelP2xUAvxUX6BHryTql1';
     }
   }
 }
