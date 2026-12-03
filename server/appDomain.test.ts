@@ -54,7 +54,7 @@ describe('selectApprovedClubs', () => {
       products,
       now
     );
-    expect(clubs).toEqual([{ name: 'Akçay SK', domain: 'akcaysk.sosyalritim.com.tr' }]);
+    expect(clubs).toEqual([{ name: 'Akçay SK', domain: 'akcaysk.sosyalritim.com.tr', product: 'sporclub' }]);
   });
 
   test('aynı adreste en son oluşturulan lisans kazanır', () => {
@@ -66,6 +66,6 @@ describe('selectApprovedClubs', () => {
       products,
       now
     );
-    expect(clubs).toEqual([{ name: 'Yeni Ad', domain: 'x.example.com' }]);
+    expect(clubs).toEqual([{ name: 'Yeni Ad', domain: 'x.example.com', product: 'sporclub' }]);
   });
 });

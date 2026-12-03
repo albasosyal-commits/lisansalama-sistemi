@@ -47,6 +47,9 @@ export interface AppClubProduct {
 export interface ApprovedClub {
   name: string;
   domain: string;
+  /** Lisansın ürün kodu (ör. orcassk-v1). Mobil uygulama gömülü kulüp simgesini adrese değil buna göre seçer:
+   *  kulübün adresi değişse de simge için uygulama güncellemesi gerekmez. */
+  product: string;
 }
 
 /**
@@ -81,7 +84,7 @@ export function selectApprovedClubs(
     const prev = byDomain.get(domain);
     if (!prev || createdAt > prev.createdAt) {
       byDomain.set(domain, {
-        club: { name: String(lic.customer || '').trim() || domain, domain },
+        club: { name: String(lic.customer || '').trim() || domain, domain, product: String(lic.product_id || '').trim().toLowerCase() },
         createdAt,
       });
     }

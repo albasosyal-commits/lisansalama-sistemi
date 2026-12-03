@@ -4,7 +4,7 @@ import { selectApprovedClubs } from '../../server/appDomain.js';
 
 // GET /api/v1/apps — herkese açık.
 // Sosyalritim mobil uygulamasının "Kurum seç" listesi: yalnız onaylı kulüplerin
-// adı ve site adresi döner (anahtar, lisans ID'si vb. HİÇBİR ek alan dönmez).
+// adı, site adresi ve ürün kodu döner (simge seçimi için; anahtar, lisans ID'si vb. HİÇBİR ek alan dönmez).
 // Onay kuralı server/appDomain.ts → selectApprovedClubs içinde.
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   res.setHeader('Content-Type', 'application/json');
