@@ -12,7 +12,7 @@
 import { spawnSync } from 'child_process';
 import readline from 'readline';
 
-const API_KEY = 'AIzaSyBkVyJGHQmlKf-jjL6Q-MefI92pSTEOL0E';
+let API_KEY = '';
 const EMAIL = (process.argv[2] || 'inancunall@gmail.com').trim().toLowerCase();
 const SCOPE = ['--scope', 'alba09', '--project', 'lisansalama-sistemi'];
 const isWin = process.platform === 'win32';
@@ -43,10 +43,29 @@ async function idt(method, body) {
 }
 
 console.log(`Sunucu kullanıcısı: ${EMAIL}`);
-const p1 = await askHidden('Bu kullanıcı için şifre (en az 12 karakter): ');
-if (p1.length < 12) { console.error('Şifre en az 12 karakter olmalı.'); process.exit(1); }
-const p2 = await askHidden('Şifre (tekrar): ');
-if (p1 !== p2) { console.error('Şifreler eşleşmiyor.'); process.exit(1); }
+
+// Sunucuya özel API anahtarı (Google Cloud → Kimlik bilgileri → "Lisans sunucusu (Vercel)"; site kısıtı yok,
+// yalnız Identity Toolkit + Token Service + Cloud Firestore). Tarayıcı anahtarı yalnız belirli sitelere izinli
+// olduğu için sunucudan yapılan giriş istekleri onunla reddediliyor.
+for (;;) {
+  API_KEY = (await askHidden('Sunucu API anahtarını yapıştırın (AIza ile başlar, ekranda görünmez): ')).trim();
+  if (/^AIza[0-9A-Za-z_\-]{30,}$/.test(API_KEY)) break;
+  console.log('✗ Bu bir API anahtarına benzemiyor (AIza ile başlamalı). Tekrar yapıştırın.\n');
+}
+const probe = await idt('signUp', { email: 'gecersiz-eposta', password: 'x' });
+if (/referer|API key not valid|API_KEY/i.test(probe.json?.error?.message || '')) {
+  console.error('✗ Anahtar kabul edilmedi:', probe.json.error.message); process.exit(1);
+}
+setEnv('FIREBASE_API_KEY', API_KEY);
+console.log("✓ FIREBASE_API_KEY Vercel'e yazıldı\n");
+let p1 = '';
+for (;;) {
+  p1 = await askHidden('Bu kullanıcı için şifre (en az 12 karakter, ekranda görünmez): ');
+  if (p1.length < 12) { console.log(`✗ ${p1.length} karakter yazdınız, en az 12 olmalı. Tekrar deneyin.\n`); continue; }
+  const p2 = await askHidden('Şifre (tekrar): ');
+  if (p1 !== p2) { console.log('✗ İki şifre aynı değil. Tekrar deneyin.\n'); continue; }
+  break;
+}
 
 let res = await idt('signUp', { email: EMAIL, password: p1, returnSecureToken: true });
 if (!res.ok && res.json?.error?.message === 'EMAIL_EXISTS') {

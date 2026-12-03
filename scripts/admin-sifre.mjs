@@ -44,10 +44,14 @@ function setEnv(name, value) {
   if (!r.ok) { console.error(`\n${name} yazılamadı:\n${r.out}`); process.exit(1); }
 }
 
-const p1 = await askHidden('Yeni panel şifresi (en az 10 karakter): ');
-if (p1.length < 10) { console.error('Şifre en az 10 karakter olmalı.'); process.exit(1); }
-const p2 = await askHidden('Şifre (tekrar): ');
-if (p1 !== p2) { console.error('Şifreler eşleşmiyor.'); process.exit(1); }
+let p1 = '';
+for (;;) {
+  p1 = await askHidden('Yeni panel şifresi (en az 10 karakter, ekranda görünmez): ');
+  if (p1.length < 10) { console.log(`✗ ${p1.length} karakter yazdınız, en az 10 olmalı. Tekrar deneyin.\n`); continue; }
+  const p2 = await askHidden('Şifre (tekrar): ');
+  if (p1 !== p2) { console.log('✗ İki şifre aynı değil. Tekrar deneyin.\n'); continue; }
+  break;
+}
 
 const salt = crypto.randomBytes(16);
 const hash = `scrypt$${salt.toString('hex')}$${crypto.scryptSync(p1, salt, 64).toString('hex')}`;
