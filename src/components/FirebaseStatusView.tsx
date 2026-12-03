@@ -171,7 +171,7 @@ export const FirebaseStatusView: React.FC = () => {
       console.error('Firestore connection error:', err);
       let errMsg = err?.message || 'Firestore ile bağlantı kurulamadı.';
       if (err?.code === 'permission-denied' || errMsg.includes('insufficient permissions')) {
-        errMsg = 'Yazma/Okuma İzni Reddedildi (Permission Denied). Firebase Console > Firestore > Rules sayfasından güvenlik kurallarını açmanız gerekmektedir.';
+        errMsg = 'Tarayıcıdan doğrudan erişim reddedildi — bu BEKLENEN durumdur: Firestore kuralları yalnız lisans sunucusuna izin verir (3 Aralık 2026). Panel verileri sunucu (/api) üzerinden gelir. Kuralları AÇMAYIN.';
       } else if (errMsg.includes('yanıt vermedi')) {
         errMsg = `Firestore veritabanı yanıt vermedi. Lütfen Firebase Console'da Cloud Firestore veritabanınızın oluşturulmuş ve kurallarının açık olduğunu kontrol edin.`;
       }
