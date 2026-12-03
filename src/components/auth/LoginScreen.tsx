@@ -8,12 +8,17 @@ export const LoginScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [busy, setBusy] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError(null);
-    const ok = login(username, password);
-    if (!ok) {
-      setError('Kullanıcı adı veya şifre hatalı.');
+    setBusy(true);
+    const res = await login(username, password);
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.message || 'Kullanıcı adı veya şifre hatalı.');
     }
   };
 
@@ -74,9 +79,10 @@ export const LoginScreen: React.FC = () => {
 
           <button
             type="submit"
+            disabled={busy}
             className="w-full py-2.5 bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-bold text-sm rounded-xl transition-colors shadow-sm cursor-pointer"
           >
-            Giriş Yap
+            {busy ? "Kontrol ediliyor…" : "Giriş Yap"}
           </button>
         </form>
       </div>

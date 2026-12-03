@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import { requireAdmin } from '../server/auth.js';
 import crypto from 'crypto';
 import {
   getLicenseById,
@@ -30,6 +31,15 @@ export default async function handler(
     res.statusCode = 200;
     res.end();
     return;
+  }
+
+  // Yönetim ucu: oturum gerekli (bkz. server/auth.ts). Tek istisna: müşteri uygulamalarının çağırdığı
+  // PATCH /usage { action: 'mark_used' | 'mark_removed' } (yalnız kullanım bilgisini günceller).
+  {
+    const act = (req as any).query?.action;
+    const usageAct = (req as any).body?.action;
+    const isClientUsage = req.method === 'PATCH' && act === 'usage' && (usageAct === 'mark_used' || usageAct === 'mark_removed');
+    if (!isClientUsage && !requireAdmin(req, res)) return;
   }
 
   const id = req.query?.id as string;

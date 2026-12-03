@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import { requireAdmin } from '../server/auth.js';
 import crypto from 'crypto';
 import {
   getLicenses,
@@ -25,6 +26,9 @@ export default async function handler(
     res.end();
     return;
   }
+
+  // Yönetim ucu: oturum gerekli (bkz. server/auth.ts)
+  if (!requireAdmin(req, res)) return;
 
   try {
     if (req.method === 'GET') {

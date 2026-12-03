@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import { requireAdmin } from '../server/auth.js';
 import { getLicenses, getProducts, getKeyMetadata } from '../server/firebaseAdmin.js';
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
@@ -12,6 +13,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     res.end();
     return;
   }
+
+  // Yönetim ucu: oturum gerekli (bkz. server/auth.ts)
+  if (!requireAdmin(req, res)) return;
 
   try {
     const [licenses, products, keyMeta] = await Promise.all([

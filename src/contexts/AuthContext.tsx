@@ -1,113 +1,64 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { AUTH_EXPIRED_EVENT, clearSession, getSessionUser, getToken, installAuthFetch, setSession } from '../services/authToken';
 
-const AUTH_KEY = 'lisansama_auth_v1';
-const USERNAME_KEY = 'lisansama_username_v1';
-const PASSWORD_KEY = 'lisansama_password_v1';
-const DEFAULT_USERNAME = 'admin';
-const DEFAULT_PASSWORD = '100712';
+/**
+ * Yönetici girişi SUNUCUDA doğrulanır (POST /api/auth → server/auth.ts). Önceden kullanıcı adı/şifre tarayıcıda,
+ * JS paketinin içinde karşılaştırılıyordu ve /api uçları kimlik sormuyordu. Şifre artık Vercel ortam
+ * değişkeninde (ADMIN_PASSWORD_HASH) durur; değiştirmek için `node scripts/admin-sifre.mjs`.
+ */
+installAuthFetch();
 
 interface AuthContextType {
   isAuthenticated: boolean;
   username: string;
-  login: (username: string, password: string) => boolean;
+  login: (username: string, password: string) => Promise<{ ok: boolean; message?: string }>;
   logout: () => void;
-  changePassword: (currentPassword: string, newPassword: string) => { success: boolean; message: string };
-  changeUsername: (currentPassword: string, newUsername: string) => { success: boolean; message: string };
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-function getStoredUsername(): string {
-  try {
-    return localStorage.getItem(USERNAME_KEY) || DEFAULT_USERNAME;
-  } catch {
-    return DEFAULT_USERNAME;
-  }
-}
-
-function getStoredPassword(): string {
-  try {
-    return localStorage.getItem(PASSWORD_KEY) || DEFAULT_PASSWORD;
-  } catch {
-    return DEFAULT_PASSWORD;
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(AUTH_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [username, setUsername] = useState<string>(() => getStoredUsername());
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => !!getToken());
+  const [username, setUsername] = useState<string>(() => getSessionUser() || '');
 
-  const login = (usernameInput: string, password: string): boolean => {
-    const storedUsername = getStoredUsername();
-    const storedPassword = getStoredPassword();
-    if (
-      usernameInput.trim().toLowerCase() === storedUsername.toLowerCase() &&
-      password === storedPassword
-    ) {
-      try {
-        localStorage.setItem(AUTH_KEY, 'true');
-      } catch {
-        // ignore storage errors
-      }
-      setIsAuthenticated(true);
-      return true;
+  useEffect(() => {
+    const onExpired = () => { setIsAuthenticated(false); setUsername(''); };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    // Açılışta kayıtlı oturum hâlâ geçerli mi?
+    if (getToken()) {
+      fetch('/api/auth').then(r => { if (r.status === 401) { clearSession(); onExpired(); } }).catch(() => { /* çevrimdışı: dokunma */ });
     }
-    return false;
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, []);
+
+  const login = async (usernameInput: string, password: string) => {
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: usernameInput.trim(), password }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.token) {
+        setSession(json.token, json.username || usernameInput.trim());
+        setUsername(json.username || usernameInput.trim());
+        setIsAuthenticated(true);
+        return { ok: true };
+      }
+      return { ok: false, message: json?.message || 'Giriş yapılamadı.' };
+    } catch {
+      return { ok: false, message: 'Sunucuya ulaşılamadı.' };
+    }
   };
 
   const logout = () => {
-    try {
-      localStorage.removeItem(AUTH_KEY);
-    } catch {
-      // ignore
-    }
+    clearSession();
     setIsAuthenticated(false);
-  };
-
-  const changePassword = (currentPassword: string, newPassword: string) => {
-    const storedPassword = getStoredPassword();
-    if (currentPassword !== storedPassword) {
-      return { success: false, message: 'Mevcut şifre yanlış.' };
-    }
-    if (!newPassword || newPassword.trim().length < 4) {
-      return { success: false, message: 'Yeni şifre en az 4 karakter olmalıdır.' };
-    }
-    try {
-      localStorage.setItem(PASSWORD_KEY, newPassword.trim());
-    } catch {
-      return { success: false, message: 'Şifre kaydedilirken bir hata oluştu.' };
-    }
-    return { success: true, message: 'Şifre başarıyla değiştirildi.' };
-  };
-
-  const changeUsername = (currentPassword: string, newUsername: string) => {
-    const storedPassword = getStoredPassword();
-    if (currentPassword !== storedPassword) {
-      return { success: false, message: 'Mevcut şifre yanlış.' };
-    }
-    const cleanUsername = newUsername.trim();
-    if (!cleanUsername || cleanUsername.length < 3) {
-      return { success: false, message: 'Kullanıcı adı en az 3 karakter olmalıdır.' };
-    }
-    try {
-      localStorage.setItem(USERNAME_KEY, cleanUsername);
-    } catch {
-      return { success: false, message: 'Kullanıcı adı kaydedilirken bir hata oluştu.' };
-    }
-    setUsername(cleanUsername);
-    return { success: true, message: 'Kullanıcı adı başarıyla değiştirildi.' };
+    setUsername('');
   };
 
   return (
-    <AuthContext.Provider
-      value={{ isAuthenticated, username, login, logout, changePassword, changeUsername }}
-    >
+    <AuthContext.Provider value={{ isAuthenticated, username, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -34,6 +34,7 @@ import {
   getProducts as getProductsDirect,
   getLicenses as getLicensesDirect,
 } from "./server/firebaseAdmin";
+import { handleLogin, requireAdmin, verifyToken } from "./server/auth";
 import { normalizeAppDomain, selectApprovedClubs } from "./server/appDomain";
 
 const PORT = 3000;
@@ -42,6 +43,27 @@ async function startServer() {
   const app = express();
   app.use(cors({ origin: true, credentials: false }));
   app.use(express.json({ limit: "5mb" }));
+
+  // Yönetici girişi + yönetim uçlarının korunması (Vercel'deki api/*.ts ile aynı kurallar; bkz. server/auth.ts)
+  app.post("/api/auth", (req, res) => { handleLogin(req as any, res as any); });
+  app.get("/api/auth", (req, res) => {
+    const user = verifyToken(String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim());
+    res.status(user ? 200 : 401).json({ success: !!user, username: user });
+  });
+  app.use("/api", (req, res, next) => {
+    const p = req.path;
+    const isPublic =
+      req.method === "OPTIONS" ||
+      p === "/auth" ||
+      p === "/v1/verify" ||
+      p === "/v1/apps" ||
+      p === "/verify-offline" ||
+      p.startsWith("/firebase-config") ||
+      (req.method === "GET" && (p === "/keys" || p === "/keys/public.pem")) ||
+      (req.method === "PATCH" && /^\/licenses\/[^/]+\/usage$/.test(p) && ["mark_used", "mark_removed"].includes(req.body?.action));
+    if (isPublic) return next();
+    if (requireAdmin(req as any, res as any)) next();
+  });
 
   // Pre-load keys on boot
   getStoredKeyConfig().catch((err) => {

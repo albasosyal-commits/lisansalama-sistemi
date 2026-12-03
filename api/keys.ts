@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import { requireAdmin } from '../server/auth.js';
 import { getKeyMetadata, getPublicKeyPem, regenerateKeyPair } from '../server/firebaseAdmin.js';
 
 // GET /api/keys                         -> anahtar metadata
@@ -36,6 +37,8 @@ export default async function handler(
     res.setHeader('Content-Type', 'application/json');
 
     if (action === 'regenerate' && req.method === 'POST') {
+      // RSA anahtarını yenilemek tüm mevcut lisansları geçersiz kılar: yalnız oturumlu yönetici
+      if (!requireAdmin(req, res)) return;
       const newConfig = await regenerateKeyPair();
       res.statusCode = 200;
       res.end(

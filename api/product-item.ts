@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import { requireAdmin } from '../server/auth.js';
 import { getProducts, deleteProduct, saveProduct, Product } from '../server/firebaseAdmin.js';
 
 // DELETE /api/products/:id (vercel.json rewrite) -> /api/product-item?id=:id
@@ -17,6 +18,9 @@ export default async function handler(
     res.end();
     return;
   }
+
+  // Yönetim ucu: oturum gerekli (bkz. server/auth.ts)
+  if (!requireAdmin(req, res)) return;
 
   if (req.method !== 'DELETE' && req.method !== 'PATCH') {
     res.statusCode = 405;
