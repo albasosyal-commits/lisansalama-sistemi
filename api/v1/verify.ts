@@ -163,7 +163,15 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       return;
     }
 
-    if (stored) {
+    // 4 Aralık 2026: her doğrulamada lisans kaydına yazmak (logs dizisine ekleme dahil) ücretsiz Firestore'un günlük
+    // yazma kotasını doldurdu; yazma takılınca doğrulama 300 sn bekleyip yanıt vermedi ve imza anahtarı yenilendikten
+    // sonra yeni anahtarı alamayan kulüp uygulamaları kilitlendi. Artık kullanım en çok 6 saatte bir yazılır ve yazma
+    // en fazla 3 sn beklenir: başarısız olsa da doğrulama yanıtı gider.
+    const USAGE_WRITE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+    const lastUsedMs = stored?.last_used_at ? new Date(stored.last_used_at).getTime() : 0;
+    const usageDue = !stored?.is_used || !lastUsedMs || now - lastUsedMs >= USAGE_WRITE_INTERVAL_MS;
+
+    if (stored && usageDue) {
       const wasUsed = stored.is_used;
       const newUsageCount = (stored.usage_count || 0) + 1;
       const nowIso = new Date().toISOString();
@@ -173,7 +181,7 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       // revoked_at dahil) geri YAZMA — bu, tam bu sırada bir yönetici tarafından
       // yapılan iptal/dondurma işlemini ezebilir (yarış durumu). Sadece kullanım
       // alanlarını hedefli şekilde güncelle.
-      await recordLicenseUsage(
+      const usageWrite = recordLicenseUsage(
         stored.license_id,
         {
           is_used: true,
@@ -199,6 +207,10 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
           },
         }
       );
+      await Promise.race([
+        usageWrite.catch((e: any) => console.warn('[verify] kullanım kaydı yazılamadı:', e?.message || e)),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]);
 
       stored.is_used = true;
       stored.usage_count = newUsageCount;
