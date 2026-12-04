@@ -177,3 +177,13 @@ npm test          # vitest run (finans hesaplama testleri)
 - DİKKAT: bu repoda `.git/hooks/post-commit` her commit'ten sonra `git push origin HEAD` yapar (commit = yayın).
 - Eski açıklar (panel girişi tarayıcıda, açık API uçları, açık Firestore) 3 Aralık 2026'da kapatıldı. Kalan: imza anahtarı yenilenmeli (3. aşama).
   Gerçek giriş + kapalı kurallar ayrı iş (2. aşama).
+
+## ⚠️ Günlük yazma kotası — doğrulama kilitlenmesi (4 Aralık 2026)
+
+Lisans veritabanı ücretsiz katmanda ("free tier database": faturalandırma açılsa bile günlük sınır aşılamaz). `/api/v1/verify`
+her çağrıda lisans belgesine yazıyor ve `logs` dizisine satır ekliyordu; belge büyüdükçe her yazma çok "write unit" tuttu,
+3 Aralık 23:24'te kota doldu. Yazma takılınca doğrulama 300 sn bekledi; o gün imza anahtarı yenilendiği için eski anahtarlı
+lisansı olan kulüp uygulamaları (Sporclub mobil) yeni anahtarı alamayıp "Lisans aktivasyonu gerekli" ekranında kaldı.
+Düzeltme: kullanım en çok 6 saatte bir yazılır, yazma en çok 1,5 sn beklenir (kulüp sitesi 5 sn'de vazgeçer).
+**Doğrulama yolunda her istekte yazan kod EKLEMEYİN; yazmayı asla yanıtın önünde sınırsız beklemeyin.**
+Teşhis: `vercel logs --project lisansalama-sistemi --scope alba09 --since 24h --json` → `RESOURCE_EXHAUSTED`.
