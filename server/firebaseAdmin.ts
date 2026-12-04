@@ -586,8 +586,12 @@ export async function recordLicenseUsage(
     last_machine_id?: string | null;
     app_version?: string | null;
   },
-  logEntry: LicenseActivityLog
+  logEntry: LicenseActivityLog,
+  // Verilirse (az önce okunmuş kayıttaki logs) dizi son MAX_LOGS satıra kırpılarak yazılır. 4 Aralık 2026: sınırsız
+  // büyüyen logs her yazmayı pahalılaştırıp ücretsiz günlük yazma kotasını doldurdu.
+  previousLogs?: LicenseActivityLog[]
 ): Promise<void> {
+  const MAX_LOGS = 50;
   const db = await getFirestoreDb();
   const docRef = doc(db, COLLECTIONS.LICENSES, licenseId);
 
@@ -595,7 +599,9 @@ export async function recordLicenseUsage(
     is_used: fields.is_used,
     usage_count: fields.usage_count,
     last_used_at: fields.last_used_at,
-    logs: arrayUnion(logEntry),
+    logs: Array.isArray(previousLogs)
+      ? [...previousLogs, logEntry].slice(-MAX_LOGS)
+      : arrayUnion(logEntry),
     // Lisans tekrar bir istemci uygulamada dogrulandiginda (ör. yeniden yapistirildiginda)
     // "uygulamadan silindi" uyarisi kalkar.
     removed_from_app: false,

@@ -205,7 +205,8 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
             last_used_at: nowIso,
             usage_count: newUsageCount,
           },
-        }
+        },
+        Array.isArray(stored.logs) ? stored.logs : undefined
       );
       await Promise.race([
         usageWrite.catch((e: any) => console.warn('[verify] kullanım kaydı yazılamadı:', e?.message || e)),
