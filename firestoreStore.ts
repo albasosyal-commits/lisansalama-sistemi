@@ -105,9 +105,14 @@ export interface StoredLicense {
 // AES-256-GCM şifreleme yardımcıları (server.ts'tekiyle birebir aynı,
 // mevcut şifreli private key'lerle uyumluluk için değiştirilmedi)
 // ---------------------------------------------------------------
-const MASTER_SECRET =
-  process.env.LICENSE_MASTER_SECRET ||
-  "lisans-sistemi-guvenli-anahtar-2026-secret-passphrase";
+// Repo herkese açık: kodda yedek şifre YOK. Şifre yalnız LICENSE_MASTER_SECRET ortam değişkeninden gelir.
+function masterSecret(): string {
+  const s = process.env.LICENSE_MASTER_SECRET || "";
+  if (s.length < 32) {
+    throw new Error("LICENSE_MASTER_SECRET tanımlı değil (en az 32 karakter). İmza anahtarı işlemleri kapalı.");
+  }
+  return s;
+}
 
 function encryptPrivateKey(privateKeyPem: string, secret: string) {
   const salt = crypto.randomBytes(16);
@@ -177,7 +182,7 @@ export async function initializeKeys(
     privateKeyEncoding: { type: "pkcs8", format: "pem" },
   });
 
-  const encryptedPrivateKey = encryptPrivateKey(privateKey, MASTER_SECRET);
+  const encryptedPrivateKey = encryptPrivateKey(privateKey, masterSecret());
   const created_at = new Date().toISOString();
   const fingerprint = getFingerprint(publicKey);
 
@@ -201,7 +206,7 @@ export async function getPrivateKeyPem(): Promise<string> {
     return getPrivateKeyPem();
   }
   const content = snap.data() as StoredKeyConfig;
-  return decryptPrivateKey(content.encryptedPrivateKey, MASTER_SECRET);
+  return decryptPrivateKey(content.encryptedPrivateKey, masterSecret());
 }
 
 export async function getPublicKeyPem(): Promise<string> {
