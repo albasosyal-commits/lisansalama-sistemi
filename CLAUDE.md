@@ -175,7 +175,7 @@ npm test          # vitest run (finans hesaplama testleri)
   Yeni kulüp kontrol listesi: `E:\uygulamalar\sosyalritim-app\docs\YENI_KULUP.md`.
 - Düzenleme uçları: `PATCH /api/licenses/:id/app` `{app_domain}`, `PATCH /api/products/:id` `{mobile_app}`.
 - DİKKAT: bu repoda `.git/hooks/post-commit` her commit'ten sonra `git push origin HEAD` yapar (commit = yayın).
-- Eski açıklar (panel girişi tarayıcıda, açık API uçları, açık Firestore) 3 Aralık 2026'da kapatıldı. Kalan: imza anahtarı yenilenmeli (3. aşama).
+- Eski açıklar (panel girişi tarayıcıda, açık API uçları, açık Firestore) 3 Aralık 2026'da kapatıldı. İmza anahtarı da 3 Aralık'ta yenilendi (3. aşama tamam, 5 Aralık'ta doğrulandı): kulüp projelerinin (`sporclub` reposu: anadoluakçaysporclub, _sporclub_wt; democlub-main; orcassk) `EMBEDDED_PUBLIC_KEY`'i güncel. `E:\uygulamalar\spoer-club` aynı `sporclub` reposunun ESKİ yerel kopyası (eski anahtar, kaydedilmemiş değişiklikler) — oradan derleme/yayın yapmayın.
   Gerçek giriş + kapalı kurallar ayrı iş (2. aşama).
 
 ## ⚠️ Günlük yazma kotası — doğrulama kilitlenmesi (4 Aralık 2026)
