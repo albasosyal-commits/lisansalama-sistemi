@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { normalizeAppDomain, selectApprovedClubs } from './appDomain';
+import { mergePlatformClubs, normalizeAppDomain, selectApprovedClubs } from './appDomain';
 
 describe('normalizeAppDomain', () => {
   test('şema, www, yol ve büyük harfleri temizler', () => {
@@ -67,5 +67,23 @@ describe('selectApprovedClubs', () => {
       now
     );
     expect(clubs).toEqual([{ name: 'Yeni Ad', domain: 'x.example.com', product: 'sporclub' }]);
+  });
+});
+
+describe('mergePlatformClubs', () => {
+  const lic = [{ name: 'Orcas SK', domain: 'orcassk.sosyalritim.com.tr', product: 'orcassk-v1' }];
+  test('platform firmalarını ekler; aynı adreste lisans kaydı kazanır', () => {
+    const out = mergePlatformClubs(lic, { clubs: [
+      { name: 'ORCAS (platform)', domain: 'orcassk.sosyalritim.com.tr', product: 'ritim-orcas' },
+      { name: 'Demo Kulüp', domain: 'DemoClub.sosyalritim.com.tr', product: 'ritim-demo' },
+    ] });
+    expect(out).toEqual([
+      { name: 'Demo Kulüp', domain: 'democlub.sosyalritim.com.tr', product: 'ritim-demo' },
+      lic[0],
+    ]);
+  });
+  test('bozuk girdi lisans listesini değiştirmez', () => {
+    expect(mergePlatformClubs(lic, null)).toEqual(lic);
+    expect(mergePlatformClubs(lic, { clubs: [{ name: '', domain: 'x.sosyalritim.com.tr' }, { name: 'A', domain: 'bozuk' }] })).toEqual(lic);
   });
 });

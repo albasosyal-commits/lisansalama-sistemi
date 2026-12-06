@@ -37,6 +37,7 @@ import {
 import { handleLogin, requireAdmin, verifyToken } from "./server/auth";
 import financeHandler from "./api/finance";
 import { normalizeAppDomain, selectApprovedClubs } from "./server/appDomain";
+import { withPlatformClubs } from "./server/platformClubs.js";
 
 const PORT = 3000;
 
@@ -929,7 +930,7 @@ async function startServer() {
     res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
     try {
       const [licenses, products] = await Promise.all([getLicensesDirect(), getProductsDirect()]);
-      const clubs = selectApprovedClubs(licenses, products);
+      const clubs = await withPlatformClubs(selectApprovedClubs(licenses, products));
       res.setHeader("Cache-Control", "public, s-maxage=300, max-age=60");
       res.json({ success: true, clubs });
     } catch (e: any) {

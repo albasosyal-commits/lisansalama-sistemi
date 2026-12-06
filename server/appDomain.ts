@@ -94,3 +94,24 @@ export function selectApprovedClubs(
     .map((v) => v.club)
     .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 }
+
+/**
+ * Lisans listesine platform (ritimsporclub süper admin) firmalarını ekler. Lisanstaki kayıt kazanır (aynı adres
+ * listede varsa platform kaydı atılır); platform kayıtları da `normalizeAppDomain` ile doğrulanır.
+ */
+export function mergePlatformClubs(licensed: ApprovedClub[], platform: unknown): ApprovedClub[] {
+  const out = licensed.slice();
+  const seen = new Set(out.map((c) => c.domain));
+  const list = (platform as { clubs?: unknown } | null)?.clubs;
+  if (Array.isArray(list)) {
+    for (const item of list.slice(0, 500)) {
+      const domain = normalizeAppDomain((item as any)?.domain);
+      const name = typeof (item as any)?.name === 'string' ? (item as any).name.trim().slice(0, 120) : '';
+      if (!domain || !name || seen.has(domain)) continue;
+      const p = typeof (item as any)?.product === 'string' ? (item as any).product.trim().toLowerCase() : '';
+      seen.add(domain);
+      out.push({ name, domain, product: /^[a-z0-9_-]{1,64}$/.test(p) ? p : '' });
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+}
